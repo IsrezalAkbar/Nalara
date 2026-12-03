@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../colors.dart';
+import '../widgets/photo_input.dart';
 import '../session.dart';
 import '../products.dart';
 import '../transactions.dart';
@@ -245,6 +246,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Row(
                     children: [
+                      if (_session.storeLogoUrl != null) ...[
+                        SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: StoredPhoto(
+                            url: _session.storeLogoUrl,
+                            fit: BoxFit.contain,
+                            fallback: const Icon(
+                              Icons.storefront,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                      ],
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,

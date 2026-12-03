@@ -56,3 +56,23 @@ DOKUMENTASI_PERUBAHAN_FIREBASE.md
 
 # Google Services configuration
 google-services.json
+
+# Kredensial lokal, termasuk Cloudinary API Key, API Secret, dan CLOUDINARY_URL.
+# Hanya template dengan nilai placeholder yang boleh masuk Git.
+.env
+.env.*
+!.env.example
+!.env.*.example
+.secrets/
+secrets/
+.cloudinary*
+cloudinary.local.*
+cloudinary*.credentials.*
+cloudinary_credentials.*
+cloudinary*.secrets.*
+cloudinary_secrets.*
+*.secrets.json
+*.secrets.dart
+
+# Konfigurasi run lokal dapat berisi kredensial atau dart-define.
+.vscode/launch.json

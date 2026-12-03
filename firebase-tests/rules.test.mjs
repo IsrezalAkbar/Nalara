@@ -14,6 +14,21 @@ before(async () => {
 });
 after(async () => { await environment?.cleanup(); });
 
+test('profile, store and QRIS photos accept owner Cloudinary URLs and removal only', async () => {
+  const owner = environment.authenticatedContext('photo-owner').firestore();
+  const profile = doc(owner, 'users/photo-owner');
+  for (const field of ['profilePhotoUrl', 'storeLogoUrl', 'qrisPhotoUrl']) {
+    const data = { [field]: 'https://res.cloudinary.com/dosrtdg22/image/upload/v1/photo.png' };
+    await assertSucceeds(setDoc(profile, data));
+    await assertFails(setDoc(doc(environment.authenticatedContext('other').firestore(), profile.path), data));
+    await assertFails(setDoc(doc(environment.unauthenticatedContext().firestore(), profile.path), data));
+    await assertFails(setDoc(profile, { [field]: 123 }));
+    await assertFails(setDoc(profile, { [field]: 'http://example.com/photo.png' }));
+    await assertFails(setDoc(profile, { [field]: 'https://res.cloudinary.com/other/image/upload/photo.png' }));
+    await assertSucceeds(setDoc(profile, { [field]: null }));
+  }
+});
+
 test('owners can save profiles; guests and other accounts cannot read them', async () => {
   const owner = environment.authenticatedContext('owner').firestore();
   await assertSucceeds(setDoc(doc(owner, 'users/owner'), { name: 'Pemilik', paymentMethods: { Tunai: true } }));

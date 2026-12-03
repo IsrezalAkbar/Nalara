@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../colors.dart';
+import '../user_profile.dart';
+import '../widgets/photo_input.dart';
 import '../session.dart';
 import '../firebase_store.dart';
 import '../widgets/responsive_columns.dart';
@@ -23,6 +25,8 @@ class _StoreSetupScreenState extends State<StoreSetupScreen> {
   final _phone = TextEditingController();
   final _address = TextEditingController();
   bool _busy = false;
+  bool _picking = false;
+  Uint8List? _logo;
   @override
   void dispose() {
     _name.dispose();
@@ -40,7 +44,7 @@ class _StoreSetupScreenState extends State<StoreSetupScreen> {
   ];
 
   Future<void> _startBusiness() async {
-    if (_busy) return;
+    if (_busy || _picking) return;
     if (_name.text.trim().isEmpty ||
         _address.text.trim().isEmpty ||
         !RegExp(r'^\+?[0-9]{8,15}$').hasMatch(_phone.text.trim())) {
@@ -53,12 +57,16 @@ class _StoreSetupScreenState extends State<StoreSetupScreen> {
     }
     setState(() => _busy = true);
     try {
-      await StoreSession.instance.saveProfile({
-        'storeName': _name.text.trim(),
-        'category': _businessType,
-        'phone': _phone.text.trim(),
-        'address': _address.text.trim(),
-      });
+      await StoreSession.instance.saveProfile(
+        {
+          'storeName': _name.text.trim(),
+          'category': _businessType,
+          'phone': _phone.text.trim(),
+          'address': _address.text.trim(),
+        },
+        photoKind: ProfilePhotoKind.store,
+        photo: _logo,
+      );
       if (!mounted) return;
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
@@ -186,6 +194,16 @@ class _StoreSetupScreenState extends State<StoreSetupScreen> {
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
                                   children: [
+                                    PhotoInput(
+                                      label: 'Logo toko (opsional)',
+                                      bytes: _logo,
+                                      enabled: !_busy,
+                                      onPickingChanged: (value) =>
+                                          setState(() => _picking = value),
+                                      onChanged: (bytes) =>
+                                          setState(() => _logo = bytes),
+                                    ),
+                                    const SizedBox(height: 20),
                                     _label('NAMA USAHA'),
                                     TextFormField(
                                       key: const ValueKey('store_name'),
@@ -310,7 +328,9 @@ class _StoreSetupScreenState extends State<StoreSetupScreen> {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 24),
                             child: FilledButton(
-                              onPressed: _busy ? null : _startBusiness,
+                              onPressed: _busy || _picking
+                                  ? null
+                                  : _startBusiness,
                               style: FilledButton.styleFrom(
                                 backgroundColor: AppColors.background,
                                 foregroundColor: AppColors.white,

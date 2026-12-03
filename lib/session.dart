@@ -26,6 +26,9 @@ class StoreSession extends ChangeNotifier {
   String get name => profile['name'] as String? ?? _user?.displayName ?? '';
   String get email => _user?.email ?? '';
   String get storeName => profile['storeName'] as String? ?? '';
+  String? get profilePhotoUrl => profile['profilePhotoUrl'] as String?;
+  String? get storeLogoUrl => profile['storeLogoUrl'] as String?;
+  String? get qrisPhotoUrl => profile['qrisPhotoUrl'] as String?;
   bool get notifications => profile['notifications'] == true;
   Map<String, bool> get methods => {
     'Tunai': (profile['paymentMethods'] as Map?)?['Tunai'] != false,
@@ -154,10 +157,18 @@ class StoreSession extends ChangeNotifier {
     );
   }
 
-  Future<void> saveProfile(Map<String, dynamic> values) => accountRef.set({
-    ...values,
-    'updatedAt': FieldValue.serverTimestamp(),
-  }, SetOptions(merge: true));
+  Future<void> saveProfile(
+    Map<String, dynamic> values, {
+    ProfilePhotoKind? photoKind,
+    Uint8List? photo,
+    bool removePhoto = false,
+  }) => saveProfileWithPhoto(
+    accountRef,
+    values,
+    kind: photoKind,
+    photo: photo,
+    removePhoto: removePhoto,
+  );
 
   Future<void> activatePremiumDemo() async {
     final uid = _uid;

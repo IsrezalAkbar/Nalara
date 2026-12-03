@@ -1,5 +1,73 @@
 # Nalara
 
+## Foto produk dengan Cloudinary
+
+Upload foto tersedia di:
+
+- Produk → Tambah/Edit → Foto Produk.
+- Profil → Edit Profil/Pengaturan Akun → Foto profil.
+- Profil → Informasi Toko → Logo toko, serta pada pengaturan awal toko.
+- Profil → Metode Pembayaran → Gambar QRIS toko.
+
+Pemilihan foto hanya mengubah pratinjau. Tekan **Simpan** untuk mengunggah dan
+menyimpan URL; **Batal/Kembali** membuang perubahan yang belum disimpan.
+Foto profil tampil di kartu profil, logo toko di profil dan beranda, dan gambar
+QRIS tampil utuh di pembayaran QRIS kasir. Pembayaran tetap diperiksa manual.
+Field `profilePhotoUrl`, `storeLogoUrl`, dan `qrisPhotoUrl` berada di `users/{uid}`.
+Semua gambar menggunakan preset Cloudinary yang sama, termasuk folder asetnya.
+
+Sebelum menggunakan foto profil, logo, dan QRIS pada Firebase live, terapkan
+aturan Firestore yang mengizinkan field baru tersebut:
+
+```powershell
+firebase deploy --only firestore:rules --project nalara-e1c49
+```
+
+Percobaan deploy aturan foto pada 3 Desember 2026 ditolak dengan HTTP 401 karena
+sesi Firebase CLI tidak valid. Login ulang dengan `firebase login --reauth`,
+lalu jalankan deploy di atas. Alternatif: buka Firebase Console proyek
+`nalara-e1c49` → Firestore Database → Rules, salin isi `firestore.rules`, lalu
+pilih **Publish**. Foto akun belum bisa disimpan dengan aturan lama.
+
+Aturan foto akun membatasi URL ke cloud `dosrtdg22`; sesuaikan aturan juga jika
+berpindah ke cloud lain. Menghapus foto menghapus referensinya dari profil;
+file di Cloudinary tidak dihapus otomatis.
+
+Foto produk diunggah ke Cloudinary dengan preset unsigned `nalara_products`
+pada cloud `dosrtdg22`, lalu URL HTTPS disimpan ke field `photoUrl` di Firestore.
+Konfigurasi bawaan sudah tersedia sehingga cukup menjalankan `flutter run`
+atau `flutter build apk --release`. Form menerima JPG, PNG, dan WebP maksimal
+5 MB; foto yang sudah disimpan tampil di katalog dan kasir setelah dibuka ulang.
+
+Untuk memakai environment lain:
+
+```powershell
+flutter run --dart-define=CLOUDINARY_CLOUD_NAME=nama_cloud --dart-define=CLOUDINARY_UPLOAD_PRESET=nama_preset
+```
+
+Pastikan preset berstatus **Unsigned** di Cloudinary Console → Settings →
+Upload → Upload Presets. Batasi allowed formats menjadi `jpg,jpeg,png,webp`.
+Cloud Name dan nama preset adalah konfigurasi publik. Jangan memasukkan API
+Secret atau `CLOUDINARY_URL` yang memuat kredensial ke kode Flutter, aset, atau
+`--dart-define`. Upload ini tidak menggunakan API Key maupun API Secret.
+
+File rahasia lokal seperti `.env.cloudinary`, `cloudinary.credentials.json`,
+`cloudinary.secrets.json`, dan folder `secrets/` diabaikan oleh `.gitignore`.
+Template `.env.example` atau `.env.cloudinary.example` hanya boleh berisi
+placeholder. `.gitignore` tidak menyembunyikan kredensial yang ditulis langsung
+di source code atau yang pernah di-commit; jangan memasukkan rahasia ke aplikasi
+Flutter. Jika kredensial pernah dibagikan atau dipublikasikan, rotasi melalui
+Cloudinary Console. Cloud Name dan nama preset unsigned tetap bersifat publik.
+
+Verifikasi: tambah produk dengan foto, simpan, periksa Media Library Cloudinary
+dan field `users/{uid}/products/{id}.photoUrl`, lalu buka ulang katalog/kasir.
+Foto lama dari Firebase Storage tetap dapat ditampilkan melalui URL tersimpan.
+Mengganti/menghapus foto dari produk belum menghapus file lama di Cloudinary;
+penghapusan aset dan pembatasan upload per akun memerlukan backend terautentikasi.
+
+Referensi: [client-side upload](https://cloudinary.com/documentation/client_side_uploading)
+dan [upload presets](https://cloudinary.com/documentation/upload_presets).
+
 ## Shift kasir
 
 Buka **Profil → Shift Kasir** untuk memulai shift dengan nama petugas dan modal

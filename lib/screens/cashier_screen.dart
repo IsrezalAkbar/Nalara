@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../colors.dart';
+import '../widgets/photo_input.dart';
 import '../firebase_store.dart';
 import '../widgets/app_navigation.dart';
 import '../products.dart';
@@ -1226,6 +1227,24 @@ class _CashierScreenState extends State<CashierScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (StoreSession.instance.qrisPhotoUrl != null) ...[
+                  Container(
+                    key: const ValueKey('cashier-qris-image'),
+                    color: Colors.white,
+                    padding: const EdgeInsets.all(16),
+                    height: 300,
+                    child: StoredPhoto(
+                      url: StoreSession.instance.qrisPhotoUrl,
+                      fit: BoxFit.contain,
+                      fallback: const Center(
+                        child: Text(
+                          'Gambar QRIS tidak dapat dimuat. Periksa koneksi atau gunakan QRIS toko.',
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                ],
                 const Text(
                   'Pencatatan QRIS manual',
                   style: TextStyle(

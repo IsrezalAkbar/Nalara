@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../colors.dart';
@@ -9,6 +11,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../session.dart';
+import '../user_profile.dart';
+import '../widgets/photo_input.dart';
 import '../firebase_store.dart';
 import 'package_screen.dart';
 import 'shifts_screen.dart';
@@ -239,6 +243,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _payments() async {
     var enabled = _session.methods['Tunai']!;
     var qrisEnabled = _session.methods['QRIS']!;
+    Uint8List? qrisPhoto;
+    var removeQris = false;
+    var picking = false;
     var busy = false;
     String? error;
     await showDialog<void>(
@@ -266,7 +273,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   style: TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
                 value: enabled,
-                onChanged: busy
+                onChanged: busy || picking
                     ? null
                     : (value) => update(() => enabled = value),
               ),
@@ -285,11 +292,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   style: TextStyle(fontSize: 12, color: AppColors.muted),
                 ),
                 value: qrisEnabled,
-                onChanged: busy
+                onChanged: busy || picking
                     ? null
                     : (value) => update(() => qrisEnabled = value),
               ),
               const SizedBox(height: 12),
+              PhotoInput(
+                label: 'Gambar QRIS toko',
+                bytes: qrisPhoto,
+                url: removeQris ? null : _session.qrisPhotoUrl,
+                enabled: !busy,
+                onPickingChanged: (value) => update(() => picking = value),
+                onChanged: (bytes) => update(() {
+                  qrisPhoto = bytes;
+                  removeQris = bytes == null;
+                }),
+              ),
+
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
@@ -312,21 +331,26 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: busy ? null : () => Navigator.pop(context),
+              onPressed: busy || picking ? null : () => Navigator.pop(context),
               child: const Text('Batal'),
             ),
             FilledButton(
-              onPressed: busy
+              onPressed: busy || picking
                   ? null
                   : () async {
                       update(() => busy = true);
                       try {
-                        await _session.saveProfile({
-                          'paymentMethods': {
-                            'Tunai': enabled,
-                            'QRIS': qrisEnabled,
+                        await _session.saveProfile(
+                          {
+                            'paymentMethods': {
+                              'Tunai': enabled,
+                              'QRIS': qrisEnabled,
+                            },
                           },
-                        });
+                          photoKind: ProfilePhotoKind.qris,
+                          photo: qrisPhoto,
+                          removePhoto: removeQris,
+                        );
                         if (context.mounted) Navigator.pop(context);
                       } catch (failure) {
                         if (context.mounted) {
@@ -402,16 +426,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     color: AppColors.softBlue,
                                     borderRadius: BorderRadius.circular(18),
                                   ),
-                                  child: Center(
-                                    child: Text(
-                                      _name.isEmpty
-                                          ? 'N'
-                                          : _name.characters.first
-                                                .toUpperCase(),
-                                      style: const TextStyle(
-                                        color: AppColors.background,
-                                        fontWeight: FontWeight.w800,
-                                        fontSize: 24,
+                                  clipBehavior: Clip.antiAlias,
+                                  child: StoredPhoto(
+                                    url: _session.profilePhotoUrl,
+                                    fallback: Center(
+                                      child: Text(
+                                        _name.isEmpty
+                                            ? 'N'
+                                            : _name.characters.first
+                                                  .toUpperCase(),
+                                        style: const TextStyle(
+                                          color: AppColors.background,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 24,
+                                        ),
                                       ),
                                     ),
                                   ),
@@ -466,10 +494,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             Row(
                               children: [
-                                const Icon(
-                                  Icons.storefront_outlined,
-                                  size: 18,
-                                  color: AppColors.background,
+                                SizedBox(
+                                  width: 32,
+                                  height: 32,
+                                  child: StoredPhoto(
+                                    url: _session.storeLogoUrl,
+                                    fit: BoxFit.contain,
+                                    fallback: const Icon(
+                                      Icons.storefront_outlined,
+                                      size: 18,
+                                      color: AppColors.background,
+                                    ),
+                                  ),
                                 ),
                                 const SizedBox(width: 8),
                                 Expanded(
@@ -500,7 +536,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           Icons.work_history_outlined,
                           () => Navigator.push<void>(
                             context,
-                            MaterialPageRoute(builder: (_) => const ShiftsScreen()),
+                            MaterialPageRoute(
+                              builder: (_) => const ShiftsScreen(),
+                            ),
                           ),
                         ),
                       ),
@@ -742,21 +780,37 @@ class _ProfileForm extends StatefulWidget {
 }
 
 class _ProfileFormState extends State<_ProfileForm> {
+  Uint8List? _photo;
+  bool _removePhoto = false;
+  bool _picking = false;
+  ProfilePhotoKind get _photoKind =>
+      widget.store ? ProfilePhotoKind.store : ProfilePhotoKind.profile;
+  String? get _photoUrl => _removePhoto
+      ? null
+      : widget.store
+      ? StoreSession.instance.storeLogoUrl
+      : StoreSession.instance.profilePhotoUrl;
+
   final _key = GlobalKey<FormState>();
   bool _saving = false;
   Future<void> _save() async {
-    if (_saving || !_key.currentState!.validate()) return;
+    if (_saving || _picking || !_key.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
       final values = _controllers.map((c) => c.text.trim()).toList();
       var emailPending = false;
       if (widget.store) {
-        await StoreSession.instance.saveProfile({
-          'storeName': values[0],
-          'category': values[1],
-          'address': values[2],
-          'phone': values[3],
-        });
+        await StoreSession.instance.saveProfile(
+          {
+            'storeName': values[0],
+            'category': values[1],
+            'address': values[2],
+            'phone': values[3],
+          },
+          photoKind: _photoKind,
+          photo: _photo,
+          removePhoto: _removePhoto,
+        );
       } else {
         final user = FirebaseAuth.instance.currentUser!;
         if (values[1] != user.email) {
@@ -764,7 +818,12 @@ class _ProfileFormState extends State<_ProfileForm> {
           emailPending = true;
         }
         await user.updateDisplayName(values[0]);
-        await StoreSession.instance.saveProfile({'name': values[0]});
+        await StoreSession.instance.saveProfile(
+          {'name': values[0]},
+          photoKind: _photoKind,
+          photo: _photo,
+          removePhoto: _removePhoto,
+        );
       }
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -839,6 +898,21 @@ class _ProfileFormState extends State<_ProfileForm> {
                             : 'Kelola nama dan email yang terhubung ke akun Anda.',
                       ),
                       const SizedBox(height: 24),
+                      ProfileCard(
+                        child: PhotoInput(
+                          label: widget.store ? 'Logo toko' : 'Foto profil',
+                          bytes: _photo,
+                          url: _photoUrl,
+                          enabled: !_saving,
+                          onPickingChanged: (value) =>
+                              setState(() => _picking = value),
+                          onChanged: (bytes) => setState(() {
+                            _photo = bytes;
+                            _removePhoto = bytes == null;
+                          }),
+                        ),
+                      ),
+                      const SizedBox(height: 16),
                       ProfileCard(
                         child: ResponsiveColumns(
                           children: [
@@ -916,7 +990,7 @@ class _ProfileFormState extends State<_ProfileForm> {
                       ],
                       const SizedBox(height: 24),
                       FilledButton.icon(
-                        onPressed: _saving ? null : _save,
+                        onPressed: _saving || _picking ? null : _save,
                         style: FilledButton.styleFrom(
                           backgroundColor: AppColors.background,
                           foregroundColor: Colors.white,

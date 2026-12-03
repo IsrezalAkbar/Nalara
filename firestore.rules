@@ -3,10 +3,18 @@ service cloud.firestore {
   match /databases/{database}/documents {
     function owner(uid) { return request.auth != null && request.auth.uid == uid; }
     function nonnegative(value) { return value is int && value >= 0; }
+    function optionalPhoto(data, field) {
+      let value = data.get(field, null);
+      return value == null || (value is string && value.size() <= 2048
+        && value.matches('https://res[.]cloudinary[.]com/dosrtdg22/image/upload/.*'));
+    }
     match /users/{uid} {
       allow read: if owner(uid);
       allow create, update: if owner(uid)
-        && request.resource.data.keys().hasOnly(['name', 'email', 'storeName', 'category', 'address', 'phone', 'notifications', 'paymentMethods', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['name', 'email', 'storeName', 'category', 'address', 'phone', 'notifications', 'paymentMethods', 'updatedAt', 'profilePhotoUrl', 'storeLogoUrl', 'qrisPhotoUrl'])
+        && optionalPhoto(request.resource.data, 'profilePhotoUrl')
+        && optionalPhoto(request.resource.data, 'storeLogoUrl')
+        && optionalPhoto(request.resource.data, 'qrisPhotoUrl')
         && request.resource.data.get('email', '') is string
         && (!('email' in request.resource.data)
           || request.resource.data.email == request.auth.token.get('email', ''))

@@ -1,11 +1,10 @@
 // Katalog mengikuti data produk bersama dan menyediakan pencarian serta filter.
-import 'dart:ui' show ImmutableBuffer, ImageDescriptor;
 
-import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../colors.dart';
+import '../services/photo_picker.dart';
 import '../firebase_store.dart';
 import '../widgets/app_navigation.dart';
 import '../products.dart';
@@ -1241,34 +1240,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   Future<void> _pickPhoto() async {
     setState(() => _selecting = true);
     try {
-      final file = await openFile(
-        acceptedTypeGroups: [
-          const XTypeGroup(
-            label: 'Foto produk',
-            extensions: ['jpg', 'jpeg', 'png', 'webp'],
-            mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
-            uniformTypeIdentifiers: [
-              'public.jpeg',
-              'public.png',
-              'org.webmproject.webp',
-            ],
-          ),
-        ],
-      );
-      if (file == null) return;
-      if (await file.length() > 5 * 1024 * 1024) {
-        throw Exception('Ukuran foto maksimal 5 MB.');
-      }
-      final bytes = await file.readAsBytes();
-      // Dekode memastikan file benar-benar gambar, bukan sekadar berekstensi gambar.
-      final buffer = await ImmutableBuffer.fromUint8List(bytes);
-      final descriptor = await ImageDescriptor.encoded(buffer);
-      descriptor.dispose();
-      buffer.dispose();
+      final bytes = await pickPhoto();
+      if (bytes == null) return;
       if (mounted) {
         setState(() {
           _photo = bytes;
           _asset = null;
+          _removePhoto = false;
         });
       }
     } catch (error) {
@@ -1471,7 +1449,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               child: InkWell(
                 onTap: _selecting || _saving ? null : _pickPhoto,
                 child: AspectRatio(
-                  aspectRatio: 1.08,
+                  aspectRatio: hasPhoto
+                      ? 1.08
+                      : 1.08 / MediaQuery.textScalerOf(context).scale(1),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -1554,6 +1534,145 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       ),
     );
   }
+
+  Widget _additionalSettings() => _DetailCard(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppColors.softBlue,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.tune_rounded,
+                size: 20,
+                color: AppColors.background,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Pengaturan tambahan',
+                    style: TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  SizedBox(height: 4),
+                  Text(
+                    'Atur ketersediaan dan tandai produk.',
+                    style: TextStyle(
+                      color: AppColors.muted,
+                      fontSize: 12,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 20),
+        _settingOption(
+          title: 'Produk aktif',
+          description: _active
+              ? 'Produk ditampilkan dan dapat dijual di kasir.'
+              : 'Produk disembunyikan dari kasir, tetap ada di katalog.',
+          icon: Icons.storefront_outlined,
+          value: _active,
+          color: const Color(0xFF047857),
+          onChanged: (value) => setState(() => _active = value),
+        ),
+        const SizedBox(height: 12),
+        _settingOption(
+          title: 'Produk favorit',
+          description: 'Beri tanda bintang pada produk pilihan Anda.',
+          icon: _favorite ? Icons.star_rounded : Icons.star_outline_rounded,
+          value: _favorite,
+          color: const Color(0xFFB45309),
+          onChanged: (value) => setState(() => _favorite = value),
+        ),
+      ],
+    ),
+  );
+
+  Widget _settingOption({
+    required String title,
+    required String description,
+    required IconData icon,
+    required bool value,
+    required Color color,
+    required ValueChanged<bool> onChanged,
+  }) => MergeSemantics(
+    child: Material(
+      color: value ? color.withValues(alpha: .04) : const Color(0xFFF8FAFC),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: value ? color.withValues(alpha: .16) : const Color(0xFFE5EBF4),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: _saving ? null : () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 10, 16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(icon, size: 21, color: value ? color : AppColors.muted),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        color: AppColors.ink,
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Switch(
+                    value: value,
+                    onChanged: _saving ? null : onChanged,
+                    activeTrackColor: color,
+                    activeThumbColor: Colors.white,
+                    inactiveTrackColor: const Color(0xFFE2E8F0),
+                    inactiveThumbColor: Colors.white,
+                    trackOutlineColor: const WidgetStatePropertyAll(
+                      Colors.transparent,
+                    ),
+                  ),
+                ],
+              ),
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: Text(
+                  description,
+                  style: const TextStyle(
+                    color: Color(0xFF64748B),
+                    fontSize: 12,
+                    height: 1.5,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 
   Widget _stockStatus(bool safe) {
     final color = safe ? const Color(0xFF10B981) : AppColors.orange;
@@ -1863,47 +1982,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 8),
-                      // Opsi lama tetap tersedia tanpa memenuhi form utama.
-                      ExpansionTile(
-                        tilePadding: const EdgeInsets.symmetric(horizontal: 16),
-                        shape: const Border(),
-                        collapsedShape: const Border(),
-                        iconColor: AppColors.muted,
-                        collapsedIconColor: AppColors.muted,
-                        title: const Text(
-                          'Pengaturan tambahan',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.muted,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        children: [
-                          SwitchListTile(
-                            title: const Text(
-                              'Produk Aktif',
-                              style: TextStyle(fontSize: 14),
-                            ),
-                            value: _active,
-                            onChanged: _saving
-                                ? null
-                                : (value) => setState(() => _active = value),
-                          ),
-                          CheckboxListTile(
-                            title: const Text(
-                              'Favorit',
-                              style: TextStyle(fontSize: 14),
-                            ),
-                            value: _favorite,
-                            onChanged: _saving
-                                ? null
-                                : (value) => setState(
-                                    () => _favorite = value ?? false,
-                                  ),
-                          ),
-                        ],
-                      ),
+                      const SizedBox(height: 20),
+                      _additionalSettings(),
                     ],
                   ),
                 ),

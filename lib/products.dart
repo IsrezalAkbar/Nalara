@@ -2,9 +2,9 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_storage/firebase_storage.dart';
 
 import 'firebase_store.dart';
+import 'services/cloudinary_service.dart';
 
 enum ProductStockStatus { safe, low, empty }
 
@@ -86,8 +86,10 @@ class Product {
 }
 
 class ProductCatalog extends ChangeNotifier {
-  ProductCatalog({this._account});
+  ProductCatalog({this._account, CloudinaryService? photos})
+    : _photos = photos ?? CloudinaryService();
   final DocumentReference<Map<String, dynamic>>? _account;
+  final CloudinaryService _photos;
   DocumentReference<Map<String, dynamic>> get _ref => _account ?? accountRef;
   static final instance = ProductCatalog();
 
@@ -112,20 +114,7 @@ class ProductCatalog extends ChangeNotifier {
     final ref = _ref.collection('products').doc(product.id);
     String? photoUrl = product.photoUrl;
     if (product.photo != null) {
-      final bytes = product.photo!;
-      if (bytes.length > 5 * 1024 * 1024) {
-        throw StateError('Ukuran foto maksimal 5 MB.');
-      }
-      final mime = bytes.length > 3 && bytes[0] == 0xff && bytes[1] == 0xd8
-          ? 'image/jpeg'
-          : bytes.length > 3 && bytes[0] == 0x89
-          ? 'image/png'
-          : 'image/webp';
-      final storage = FirebaseStorage.instance.ref(
-        'users/${accountRef.id}/products/${product.id}/${DateTime.now().microsecondsSinceEpoch}',
-      );
-      await storage.putData(bytes, SettableMetadata(contentType: mime));
-      photoUrl = await storage.getDownloadURL();
+      photoUrl = await _photos.uploadProductPhoto(product.photo!);
     }
     await ref.firestore.runTransaction((transaction) async {
       final current = await transaction.get(ref);
@@ -180,7 +169,7 @@ class ProductCatalog extends ChangeNotifier {
 String productRupiah(int value) =>
     'Rp${value.toString().replaceAllMapped(RegExp(r'(\d)(?=(\d{3})+$)'), (match) => '${match[1]}.')}';
 
-// Foto berasal dari perangkat atau Storage; ikon digunakan jika belum diisi.
+// Foto berasal dari perangkat atau URL tersimpan; ikon dipakai jika belum diisi.
 class ProductPhoto extends StatelessWidget {
   const ProductPhoto({super.key, required this.product});
   final Product product;
